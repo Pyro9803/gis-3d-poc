@@ -1,0 +1,101 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@import '@maptiler/sdk/dist/maptiler-sdk.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #f2f2f7;
+  color: #1c1c1e;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, system-ui, sans-serif;
+  overflow: hidden;
+  letter-spacing: -0.01em;
+}
+
+@layer components {
+  .material {
+    @apply bg-white/80 backdrop-blur-xl border border-white/60;
+  }
+  .material-thick {
+    @apply bg-white/95 backdrop-blur-2xl;
+  }
+  .hairline {
+    @apply border-separator;
+  }
+  .label-tertiary {
+    @apply text-[13px] text-ink-tertiary;
+  }
+
+  /* Operator "pro console" — graphite skin of the same design system */
+  .console {
+    @apply border border-white/10 bg-[#14171f]/95 backdrop-blur-xl text-slate-200;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+  }
+  .console-soft {
+    @apply rounded-xl border border-white/[0.07] bg-white/[0.035];
+  }
+  .console-row {
+    @apply rounded-lg transition-colors hover:bg-white/[0.05];
+  }
+}
+
+/* Custom scrollbar — thin, iOS-like */
+::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* MapTiler / MapLibre tweaks */
+.maptiler-map,
+.maplibregl-map {
+  font-family: -apple-system, BlinkMacSystemFont, Inter, sans-serif;
+}
+.maplibregl-ctrl-attrib {
+  font-size: 10px;
+  background: rgba(255, 255, 255, 0.6) !important;
+  border-radius: 8px;
+}
+.maplibregl-ctrl-bottom-right {
+  bottom: 4px;
+}
+/* Hide default controls we replace with custom UI */
+.maplibregl-ctrl-bottom-left {
+  display: none;
+}
+
+/* Map pin markers (built as raw DOM) */
+.ev-pin {
+  cursor: pointer;
+  will-change: transform;
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ev-pin:hover {
+  transform: scale(1.08);
+}
+.ev-pin-pulse {
+  animation: ev-pulse 2.2s ease-out infinite;
+}
+@keyframes ev-pulse {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.5;
+  }
+  70%,
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
