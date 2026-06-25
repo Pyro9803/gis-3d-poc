@@ -20,6 +20,8 @@ export interface SensorSeries {
   max: number[]
   peak: number
   alertPeriods: number // count of periods in warning/critical
+  periodStatus: Status[] // status per period (heatmap cell color)
+  intensity: number[] // 0..1 per period (heatmap cell opacity)
 }
 
 export interface ZoneAnalytics {
@@ -85,7 +87,10 @@ export function zoneSeries(zone: Zone, allSensors: Sensor[], granularity: Granul
     const min = granularity === 'month' ? mo.min : toQuarters(mo.min)
     const max = granularity === 'month' ? mo.max : toQuarters(mo.max)
     const peak = Math.max(...avg)
-    const alertPeriods = avg.filter((v) => evaluate(v, s.threshold) !== 'normal').length
+    const periodStatus = avg.map((v) => evaluate(v, s.threshold))
+    const alertPeriods = periodStatus.filter((st) => st !== 'normal').length
+    const t = s.threshold as NumericThreshold
+    const base = s.baseline || (typeof s.value === 'number' ? s.value : 1)
     return {
       id: s.id,
       name: s.name,
@@ -96,6 +101,8 @@ export function zoneSeries(zone: Zone, allSensors: Sensor[], granularity: Granul
       max,
       peak: round(peak, 1),
       alertPeriods,
+      periodStatus,
+      intensity: avg.map((v, p) => bandIntensity(periodStatus[p], v, t, base)),
     }
   })
 
@@ -145,6 +152,18 @@ export function zoneSeries(zone: Zone, allSensors: Sensor[], granularity: Granul
 
 function numericThreshold(sensors: Sensor[], id: string) {
   return sensors.find((s) => s.id === id)!.threshold
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
+// Map a period value to a 0..1 heat intensity, anchored to its status band so normal
+// periods stay faint and critical periods saturate (drives heatmap cell opacity).
+function bandIntensity(st: Status, v: number, t: NumericThreshold, base: number): number {
+  const warn = t.warnAbove ?? base * 1.3
+  const crit = t.critAbove ?? base * 1.7
+  if (st === 'critical') return clamp(0.85 + 0.15 * ((v - crit) / (crit * 0.2 || 1)), 0.85, 1)
+  if (st === 'warning') return 0.6 + 0.2 * clamp((v - warn) / (crit - warn || 1), 0, 1)
+  return clamp(0.12 + 0.23 * (v / (warn || 1)), 0.12, 0.35)
 }
 
 function peakRatio(ss: SensorSeries, sensors: Sensor[]): number {

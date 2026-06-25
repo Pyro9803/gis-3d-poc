@@ -94,8 +94,8 @@ and marker `display`. The Alerts layer pulses non-normal markers and emphasizes 
 - Coordinates are `[lng, lat]` everywhere (MapLibre order) — watch for swaps.
 - In 3D (`site3d/FactoryScene.tsx`), `[lng,lat]` is projected to local scene XZ via
   meters-per-degree at the site latitude, scaled `1 unit ≈ 10 m`, north = `-z`.
-- Status colors (Apple system): normal green `#34c759`, warning orange `#ff9500`, critical
-  red `#ff3b30`, offline gray `#8e8e93` — defined once in `lib/status.ts`.
+- Status colors (single enum, spec §8): normal green `#16a34a`, warning amber `#f59e0b`,
+  critical red `#dc2626`, offline gray `#6b7280` — defined once in `lib/status.ts`.
 - UI strings are Vietnamese (matches the brief). Tailwind tokens (`text-sys-blue`,
   `bg-surface-grouped`, `material`, `console`) live in `tailwind.config.js` / `index.css`.
 - Comment sparingly, in English — only for non-obvious logic.

@@ -113,12 +113,13 @@ export function buildSensorPin(): HTMLDivElement {
   return root
 }
 
-export function updateSensorPin(el: HTMLDivElement, sensor: Sensor, selected: boolean, showAlerts: boolean) {
+export function updateSensorPin(el: HTMLDivElement, sensor: Sensor, selected: boolean, showAlerts: boolean, ownerName?: string) {
   const color = statusColor[sensor.status]
   const body = el.querySelector<HTMLDivElement>('.pin-body')!
   const pulse = el.querySelector<HTMLDivElement>('.pin-pulse')!
   body.style.background = color
-  el.title = `${sensor.name}: ${sensor.value}${sensor.type === 'door' ? '' : ' ' + sensor.unit}`
+  const reading = `${sensor.value}${sensor.type === 'door' ? '' : ' ' + sensor.unit}`
+  el.title = ownerName ? `${ownerName} › ${sensor.name}: ${reading}` : `${sensor.name}: ${reading}`
   body.style.transform = selected ? 'scale(1.5)' : 'scale(1)'
   body.style.zIndex = selected ? '10' : '1'
   const alert = sensor.status === 'warning' || sensor.status === 'critical'

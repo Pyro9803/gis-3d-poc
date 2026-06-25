@@ -17,6 +17,7 @@ config.apiKey = MAPTILER_KEY
 
 const ZONE_SRC = 'factory-zones'
 const BOUNDARY_SRC = 'factory-boundary'
+const SENSOR_LINK_SRC = 'sensor-links'
 
 type Entry = { marker: Marker; el: HTMLDivElement }
 
@@ -48,6 +49,7 @@ export function MapCanvas() {
       const state = useStore.getState()
       addBoundary(map)
       addZoneChoropleth(map)
+      addSensorLinks(map, state)
 
       // Site markers (overview).
       for (const site of state.model.sites) {
@@ -86,6 +88,14 @@ export function MapCanvas() {
         if (useStore.getState().view !== 'site') return
         const id = (e.features?.[0]?.properties as { id?: string } | undefined)?.id
         if (id) useStore.getState().selectZone(id)
+      })
+      // Double-click a zone → open the 3D scene (preventDefault stops map zoom).
+      map.on('dblclick', `${ZONE_SRC}-fill`, (e) => {
+        if (useStore.getState().view !== 'site') return
+        e.preventDefault()
+        const id = (e.features?.[0]?.properties as { id?: string } | undefined)?.id
+        if (id) useStore.getState().selectZone(id)
+        useStore.getState().open3D()
       })
       map.on('mouseenter', `${ZONE_SRC}-fill`, () => {
         if (useStore.getState().view === 'site') map.getCanvas().style.cursor = 'pointer'
@@ -221,11 +231,46 @@ function syncAll(map: MTMap, state: AppState, refs: MarkerRefs) {
     const entry = refs.sensorMarkers.current[s.id]
     if (!entry) continue
     show(entry.el, site && layers.sensors)
-    updateSensorPin(entry.el, s, s.id === state.selectedSensorId, layers.alerts)
+    const owner = s.assetId ? state.model.assets.find((a) => a.id === s.assetId)?.name : undefined
+    updateSensorPin(entry.el, s, s.id === state.selectedSensorId, layers.alerts, owner)
   }
 
   syncBoundary(map, state)
   syncZones(map, state)
+  syncSensorLinks(map, state)
+}
+
+// Leader lines tying each sensor to its parent device, so the device→sensor
+// relationship is legible on the map. Positions are static, so build them once.
+function addSensorLinks(map: MTMap, state: AppState) {
+  if (map.getSource(SENSOR_LINK_SRC)) return
+  const features = []
+  for (const s of state.model.sensors) {
+    if (!s.assetId) continue
+    const asset = state.model.assets.find((a) => a.id === s.assetId)
+    const end = sensorPosition(s.id, state)
+    if (!asset || !end) continue
+    features.push({
+      type: 'Feature' as const,
+      properties: {},
+      geometry: { type: 'LineString' as const, coordinates: [[asset.lng, asset.lat], end] },
+    })
+  }
+  map.addSource(SENSOR_LINK_SRC, { type: 'geojson', data: { type: 'FeatureCollection', features } })
+  map.addLayer({
+    id: `${SENSOR_LINK_SRC}-line`,
+    type: 'line',
+    source: SENSOR_LINK_SRC,
+    layout: { visibility: 'none', 'line-cap': 'round' },
+    paint: { 'line-color': '#1c1c1e', 'line-width': 1, 'line-opacity': 0.32 },
+  })
+}
+
+function syncSensorLinks(map: MTMap, state: AppState) {
+  const id = `${SENSOR_LINK_SRC}-line`
+  if (!map.getLayer(id)) return
+  const vis = state.view === 'site' && state.layers.sensors && state.layers.assets ? 'visible' : 'none'
+  map.setLayoutProperty(id, 'visibility', vis)
 }
 
 function addBoundary(map: MTMap) {
@@ -277,9 +322,23 @@ function addZoneChoropleth(map: MTMap) {
     layout: { visibility: 'none' },
     paint: {
       'fill-extrusion-color': '#8e8e93',
-      'fill-extrusion-opacity': 0.85,
+      'fill-extrusion-opacity': 0.92,
       'fill-extrusion-height': 40,
       'fill-extrusion-base': 0,
+    },
+  })
+  // Neutral roof cap sitting on top of the status-colored walls — adds building
+  // massing on the map without the detail of the 3D interior.
+  map.addLayer({
+    id: `${ZONE_SRC}-roof`,
+    type: 'fill-extrusion',
+    source: ZONE_SRC,
+    layout: { visibility: 'none' },
+    paint: {
+      'fill-extrusion-color': '#dadde2',
+      'fill-extrusion-opacity': 0.96,
+      'fill-extrusion-height': 46,
+      'fill-extrusion-base': 40,
     },
   })
   map.addLayer({
@@ -291,13 +350,19 @@ function addZoneChoropleth(map: MTMap) {
   })
 }
 
+// Per-kind base massing so zones read as distinct buildings on the map.
+const KIND_H: Record<string, number> = { production: 46, warehouse: 62, operation: 34 }
+const ROOF_CAP = 6
+
 function syncZones(map: MTMap, state: AppState) {
   const fill = `${ZONE_SRC}-fill`
+  const roof = `${ZONE_SRC}-roof`
   const line = `${ZONE_SRC}-line`
   if (!map.getLayer(fill)) return
   const visible = state.view === 'site' && state.layers.zones
   const vis = visible ? 'visible' : 'none'
   map.setLayoutProperty(fill, 'visibility', vis)
+  map.setLayoutProperty(roof, 'visibility', vis)
   map.setLayoutProperty(line, 'visibility', vis)
   if (!visible) return
 
@@ -307,23 +372,29 @@ function syncZones(map: MTMap, state: AppState) {
   colorExpr.push('#8e8e93')
   map.setPaintProperty(fill, 'fill-extrusion-color', colorExpr as unknown as string)
 
-  // fill-extrusion-opacity isn't data-driven, so emphasize via block height instead:
-  // raise the selected zone, or alerting zones when the alerts layer is on.
-  const sel = state.selectedZoneId
-  if (sel) {
-    map.setPaintProperty(fill, 'fill-extrusion-height', ['case', ['==', ['get', 'id'], sel], 90, 30] as unknown as number)
-    map.setPaintProperty(line, 'line-width', ['case', ['==', ['get', 'id'], sel], 3, 1.2] as unknown as number)
-  } else if (state.layers.alerts) {
-    const alerting = state.model.zones.filter((z) => z.status !== 'normal').map((z) => z.id)
-    const heightExpr: (string | string[] | number)[] = ['match', ['get', 'id']]
-    for (const z of state.model.zones) heightExpr.push(z.id, alerting.includes(z.id) ? 75 : 40)
-    heightExpr.push(40)
-    map.setPaintProperty(fill, 'fill-extrusion-height', heightExpr as unknown as number)
-    map.setPaintProperty(line, 'line-width', 1.4)
-  } else {
-    map.setPaintProperty(fill, 'fill-extrusion-height', 45)
-    map.setPaintProperty(line, 'line-width', 1.4)
+  // Wall heights = per-kind base, raised for the selected zone (or alerting zones
+  // when the alerts layer is on). The roof cap rides on top of each wall height.
+  const wallExpr: (string | string[] | number)[] = ['match', ['get', 'id']]
+  const capExpr: (string | string[] | number)[] = ['match', ['get', 'id']]
+  for (const z of state.model.zones) {
+    let h = KIND_H[z.kind] ?? 45
+    if (state.selectedZoneId === z.id) h += 34
+    else if (state.layers.alerts && z.status !== 'normal') h += 16
+    wallExpr.push(z.id, h)
+    capExpr.push(z.id, h + ROOF_CAP)
   }
+  wallExpr.push(45)
+  capExpr.push(45 + ROOF_CAP)
+  map.setPaintProperty(fill, 'fill-extrusion-height', wallExpr as unknown as number)
+  map.setPaintProperty(roof, 'fill-extrusion-base', wallExpr as unknown as number)
+  map.setPaintProperty(roof, 'fill-extrusion-height', capExpr as unknown as number)
+
+  const sel = state.selectedZoneId
+  map.setPaintProperty(
+    line,
+    'line-width',
+    sel ? (['case', ['==', ['get', 'id'], sel], 3, 1.2] as unknown as number) : 1.4,
+  )
 }
 
 function boundsOf(ring: [number, number][]): [[number, number], [number, number]] {

@@ -1,10 +1,12 @@
 import type { Status } from '../types'
 
+// Single status → color enum (spec §8). Used consistently for markers, polygons,
+// panels and icons — change a status color here and it propagates everywhere.
 export const statusColor: Record<Status, string> = {
-  normal: '#34c759', // sys green
-  warning: '#ff9500', // sys orange
-  critical: '#ff3b30', // sys red
-  offline: '#8e8e93', // sys gray
+  normal: '#16a34a', // green
+  warning: '#f59e0b', // amber
+  critical: '#dc2626', // red
+  offline: '#6b7280', // gray
 }
 
 export const statusLabel: Record<Status, string> = {
