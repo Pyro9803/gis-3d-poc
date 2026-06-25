@@ -35,15 +35,18 @@ export function SensorPanel() {
         <p className="mt-1 text-[11px] text-ink-tertiary">Cập nhật {relativeTime(sensor.lastUpdate)}</p>
       </div>
 
-      {!isDoor && sensor.history.length > 1 && (
+      {sensor.history.length > 1 && (
         <div className="rounded-card border border-separator bg-white p-3 shadow-sm">
-          <h3 className="mb-1 text-[13px] font-semibold text-ink">Diễn biến gần đây</h3>
+          <h3 className="mb-1 text-[13px] font-semibold text-ink">
+            {isDoor ? 'Diễn biến trạng thái' : 'Diễn biến gần đây'}
+          </h3>
           <LineChart
             points={sensor.history.map((y, x) => ({ x, y }))}
-            yUnit={sensor.unit}
+            yUnit={isDoor ? 'Mở/Đóng' : sensor.unit}
             color={color}
             height={130}
           />
+          {isDoor && <p className="mt-1 text-[11px] text-ink-tertiary">1 = Mở · 0 = Đóng</p>}
         </div>
       )}
 

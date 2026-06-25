@@ -109,7 +109,7 @@ const num = (warnAbove: number, critAbove: number): Threshold => ({ kind: 'numer
 
 export const SENSOR_SEEDS: SensorSeed[] = [
   // Motor A01 — the vibration scenario target
-  { id: 's-mota01-vib', name: 'Cảm biến rung Motor A01', type: 'vibration', unit: 'mm/s', value: 2.8, threshold: num(4.5, 7), assetId: 'motor-a01', zoneId: 'Z-A' },
+  { id: 's-mota01-vib', name: 'Cảm biến rung Motor A01', type: 'vibration', unit: 'mm/s', value: 2.8, threshold: num(4.5, 7.1), assetId: 'motor-a01', zoneId: 'Z-A' },
   { id: 's-mota01-temp', name: 'Cảm biến nhiệt Motor A01', type: 'temperature', unit: '°C', value: 46, threshold: num(70, 85), assetId: 'motor-a01', zoneId: 'Z-A' },
   { id: 's-mota01-cur', name: 'Cảm biến dòng điện Motor A01', type: 'current', unit: 'A', value: 12, threshold: num(18, 22), assetId: 'motor-a01', zoneId: 'Z-A' },
   // Other Zone A assets

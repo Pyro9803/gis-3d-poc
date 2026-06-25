@@ -8,6 +8,7 @@ import { LineChart } from '../charts/LineChart'
 import { Sparkline } from '../charts/Sparkline'
 import { Donut } from '../charts/Donut'
 import { RankBars } from '../charts/RankBars'
+import { HeatGrid } from '../charts/HeatGrid'
 
 const GRAN: { id: Granularity; label: string }[] = [
   { id: 'month', label: 'Tháng' },
@@ -64,17 +65,30 @@ export function ZoneDashboard({ zone }: { zone: Zone }) {
         </div>
       )}
 
-      <div className="rounded-card border border-separator bg-white p-3 shadow-sm">
-        <h3 className="mb-2 text-[13px] font-semibold text-ink">Cảnh báo theo {gran === 'month' ? 'tháng' : 'quý'}</h3>
-        <RankBars
-          rows={a.periods.map((label, i) => ({
-            id: label,
-            label,
-            value: a.alertsPerPeriod[i],
-            highlight: a.alertsPerPeriod[i] > 0,
-          }))}
-        />
-      </div>
+      {a.perSensor.length > 0 && (
+        <div className="rounded-card border border-separator bg-white p-3 shadow-sm">
+          <h3 className="mb-2 text-[13px] font-semibold text-ink">
+            Cảnh báo theo {gran === 'month' ? 'tháng' : 'quý'}
+          </h3>
+          <HeatGrid
+            rows={a.perSensor.map((ss) => ss.intensity)}
+            rowLabels={a.perSensor.map((ss) => shortName(ss.name))}
+            colLabels={a.periods}
+            cell={gran === 'month' ? 15 : 26}
+            gap={3}
+            labelW={70}
+            cellColor={(r, c) => statusColor[a.perSensor[r].periodStatus[c]]}
+            onCellTitle={(r, c) =>
+              `${a.perSensor[r].name} · ${a.periods[c]}: ${a.perSensor[r].avg[c]}${a.perSensor[r].unit}`
+            }
+          />
+          <div className="mt-2 flex items-center gap-3 text-[10px] text-ink-tertiary">
+            <Legend color={statusColor.normal} label="Bình thường" />
+            <Legend color={statusColor.warning} label="Cảnh báo" />
+            <Legend color={statusColor.critical} label="Nguy hiểm" />
+          </div>
+        </div>
+      )}
 
       <div className="flex gap-3">
         <div className="flex flex-col items-center rounded-card border border-separator bg-white p-3 shadow-sm">
@@ -126,5 +140,19 @@ export function ZoneDashboard({ zone }: { zone: Zone }) {
         </div>
       )}
     </div>
+  )
+}
+
+function shortName(name: string): string {
+  const s = name.replace(/^Cảm biến\s+/i, '')
+  return s.length > 16 ? s.slice(0, 15) + '…' : s
+}
+
+function Legend({ color, label }: { color: string; label: string }) {
+  return (
+    <span className="flex items-center gap-1">
+      <span className="h-2 w-2 rounded-sm" style={{ background: color }} />
+      {label}
+    </span>
   )
 }

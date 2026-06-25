@@ -24,9 +24,12 @@ const JITTER: Record<SensorType, number> = {
   door: 0,
 }
 
-const HISTORY_CAP = 48
+const HISTORY_CAP = 60 // ring buffer per sensor (spec §3: a few minutes of trend)
 
 const NOW = () => Date.now()
+
+// Door state mapped to a numeric step series for charting (spec §3): Closed→0, Open→1.
+const doorToNum = (v: number | string) => (String(v) === 'Open' ? 1 : 0)
 
 function seededHistory(id: string, value: number): number[] {
   const rng = mulberry32(hashSeed(id))
@@ -49,7 +52,7 @@ export function createModel(): FactoryModel {
       threshold: s.threshold,
       assetId: s.assetId,
       zoneId: s.zoneId,
-      history: numeric ? seededHistory(s.id, s.value as number) : [],
+      history: numeric ? seededHistory(s.id, s.value as number) : Array(24).fill(doorToNum(s.value)),
       lastUpdate: now,
     }
   })
@@ -110,10 +113,16 @@ export function tickModel(model: FactoryModel, tickCount: number): FactoryModel 
 
     if (typeof s.value !== 'number') {
       // Discrete (door): forced to the fault value mid-window, else restored to normal.
+      // Push a 0/1 step point each tick so the state timeline stays live.
       const normal = s.threshold.kind === 'discrete' ? s.threshold.normalValue : String(s.value)
       const target = mod && mod.p > 0.5 ? String(mod.target) : normal
-      if (target === s.value) return s
-      return { ...s, value: target, status: evaluate(target, s.threshold), lastUpdate: now }
+      return {
+        ...s,
+        value: target,
+        status: evaluate(target, s.threshold),
+        history: [...s.history, doorToNum(target)].slice(-HISTORY_CAP),
+        lastUpdate: now,
+      }
     }
 
     // Numeric: a fault lerps the effective baseline toward its target, so jitter pulls

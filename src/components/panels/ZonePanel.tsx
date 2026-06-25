@@ -8,11 +8,15 @@ const KIND_LABEL = { production: 'Khu sản xuất', warehouse: 'Nhà kho', oper
 export function ZonePanel() {
   const zone = useStore(selectedZone)
   const assets = useStore((s) => s.model.assets).filter((a) => a.zoneId === zone?.id)
-  const zoneSensors = useStore((s) => s.model.sensors).filter((x) => x.zoneId === zone?.id && x.assetId === null)
+  const allZoneSensors = useStore((s) => s.model.sensors).filter((x) => x.zoneId === zone?.id)
+  const zoneSensors = allZoneSensors.filter((x) => x.assetId === null)
   const selectAsset = useStore((s) => s.selectAsset)
   const selectSensor = useStore((s) => s.selectSensor)
   const back = useStore((s) => s.selectZone)
   if (!zone) return null
+
+  const normalCount = allZoneSensors.filter((x) => x.status === 'normal').length
+  const health = allZoneSensors.length ? Math.round((normalCount / allZoneSensors.length) * 100) : 100
 
   return (
     <div className="flex flex-col gap-3">
@@ -27,6 +31,12 @@ export function ZonePanel() {
             <p className="text-[12px] text-ink-tertiary">{KIND_LABEL[zone.kind]}</p>
           </div>
           <StatusPill status={zone.status} />
+        </div>
+        <div className="mt-3 flex items-center justify-between border-t border-separator pt-2.5">
+          <span className="text-[12px] text-ink-tertiary">Sức khỏe khu vực</span>
+          <span className="text-[13px] font-semibold tabular-nums" style={{ color: statusColor[zone.status] }}>
+            {health}% bình thường · {allZoneSensors.length} cảm biến
+          </span>
         </div>
       </div>
 

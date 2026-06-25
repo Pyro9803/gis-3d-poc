@@ -21,9 +21,9 @@ export function SitePanel() {
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <StatTile label="Cảm biến" value={String(kpis.totalSensors)} unit="" tone="#1c1c1e" />
-          <StatTile label="Hoạt động" value={`${kpis.uptime}`} unit="%" tone="#34c759" />
-          <StatTile label="Cảnh báo" value={String(kpis.warning)} unit="" tone="#ff9500" />
-          <StatTile label="Nguy hiểm" value={String(kpis.critical)} unit="" tone="#ff3b30" />
+          <StatTile label="Hoạt động" value={`${kpis.uptime}`} unit="%" tone={statusColor.normal} />
+          <StatTile label="Cảnh báo" value={String(kpis.warning)} unit="" tone={statusColor.warning} />
+          <StatTile label="Nguy hiểm" value={String(kpis.critical)} unit="" tone={statusColor.critical} />
         </div>
       </div>
 
