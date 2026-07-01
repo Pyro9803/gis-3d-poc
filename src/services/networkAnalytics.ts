@@ -1,9 +1,9 @@
-import type { Site, SiteKpis, Status } from '../types'
+import type { Sensor, Site, Status } from '../types'
 import { mulberry32, hashSeed, gaussPeak, dayIndex } from '../lib/seed'
 
-// Network-level (all-factories) analytics. Current per-factory numbers come live from
-// the store (the detailed site's kpis; others from their seeds); the month/quarter
-// history is deterministic seeded (mulberry32 — never Math.random) so charts are stable.
+// Network-level (all-factories) analytics. Per-factory numbers come live from the store,
+// derived per site from model.sensors (grouped by siteId); the month/quarter history is
+// deterministic seeded (mulberry32 — never Math.random) so charts are stable.
 
 export type Granularity = 'month' | 'quarter'
 
@@ -55,36 +55,29 @@ function toQuarters(monthly: number[]): number[] {
 
 const alertStatus = (count: number): Status => (count === 0 ? 'normal' : count <= 2 ? 'warning' : 'critical')
 
-export function networkSeries(sites: Site[], detailedKpis: SiteKpis, granularity: Granularity): NetworkAnalytics {
+export function networkSeries(sites: Site[], sensors: Sensor[], granularity: Granularity): NetworkAnalytics {
   const periods = granularity === 'month' ? MONTHS : QUARTERS
 
   const breakdown = { normal: 0, warning: 0, critical: 0, offline: 0 }
 
   const base = sites.map((site) => {
-    const live = site.detailed
-      ? {
-          sensors: detailedKpis.totalSensors,
-          alerts: detailedKpis.alertCount,
-          normal: detailedKpis.normal,
-          warning: detailedKpis.warning,
-          critical: detailedKpis.critical,
-          offline: detailedKpis.offline,
-        }
-      : {
-          sensors: site.sensorCount,
-          alerts: site.alertCount,
-          normal: Math.max(0, site.sensorCount - site.alertCount),
-          warning: site.alertCount,
-          critical: 0,
-          offline: 0,
-        }
+    const siteSensors = sensors.filter((s) => s.siteId === site.id)
+    const count = (st: Status) => siteSensors.filter((s) => s.status === st).length
+    const live = {
+      sensors: siteSensors.length,
+      alerts: siteSensors.filter((s) => s.status !== 'normal').length,
+      normal: count('normal'),
+      warning: count('warning'),
+      critical: count('critical'),
+      offline: count('offline'),
+    }
     breakdown.normal += live.normal
     breakdown.warning += live.warning
     breakdown.critical += live.critical
     breakdown.offline += live.offline
 
-    // History base is stable (not the live count) so the heatmap/trend never flicker.
-    const monthly = monthlyAlerts(site.id, site.detailed ? 2 : site.alertCount)
+    // History base is seeded by site.id (stable) so the heatmap/trend never flicker.
+    const monthly = monthlyAlerts(site.id, Math.max(1, live.alerts))
     const alertSeries = granularity === 'month' ? monthly : toQuarters(monthly)
     return { site, live, alertSeries }
   })

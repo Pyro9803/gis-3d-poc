@@ -9,7 +9,7 @@ import { RankBars } from '../charts/RankBars'
 import { HeatGrid } from '../charts/HeatGrid'
 import { StatusDot } from './parts'
 import { relativeTime, sensorValueText } from './format'
-import type { Status } from '../../types'
+import type { Sensor, Status } from '../../types'
 
 const GRAN: { id: Granularity; label: string }[] = [
   { id: 'month', label: 'Tháng' },
@@ -19,25 +19,22 @@ const GRAN: { id: Granularity; label: string }[] = [
 // All-factories analytics: live network KPIs + seeded month/quarter alert history.
 export function NetworkDashboard() {
   const sites = useStore((s) => s.model.sites)
-  const kpis = useStore((s) => s.kpis)
   const sensors = useStore((s) => s.model.sensors)
   const zones = useStore((s) => s.model.zones)
   const enterSite = useStore((s) => s.enterSite)
   const selectSensor = useStore((s) => s.selectSensor)
   const [gran, setGran] = useState<Granularity>('month')
 
-  const a = useMemo(() => networkSeries(sites, kpis, gran), [sites, kpis, gran])
+  const a = useMemo(() => networkSeries(sites, sensors, gran), [sites, sensors, gran])
 
-  // Live device warnings come from the monitored site's ticking sensor model.
+  // Live device warnings come from every site's ticking sensor model.
   const zoneName = new Map(zones.map((z) => [z.id, z.name]))
-  const detailedId = sites.find((s) => s.detailed)?.id
   const liveWarnings = sensors
     .filter((s) => s.status !== 'normal')
     .sort((x, y) => SEV[x.status] - SEV[y.status])
-  const openSensor = (id: string) => {
-    if (!detailedId) return
-    enterSite(detailedId)
-    selectSensor(id)
+  const openSensor = (sensor: Sensor) => {
+    enterSite(sensor.siteId)
+    selectSensor(sensor.id)
   }
 
   return (
@@ -82,7 +79,7 @@ export function NetworkDashboard() {
             {liveWarnings.map((s) => (
               <button
                 key={s.id}
-                onClick={() => openSensor(s.id)}
+                onClick={() => openSensor(s)}
                 className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-black/[0.03]"
               >
                 <StatusDot status={s.status} />

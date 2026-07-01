@@ -42,7 +42,7 @@ export function OverviewPanel() {
       </div>
 
       <p className="px-1 text-[11px] text-ink-tertiary">
-        Chọn <span className="font-semibold">Nhà máy Bắc Ninh</span> để xem layout GIS chi tiết.
+        Chọn một nhà máy để xem layout GIS chi tiết.
       </p>
     </div>
   )

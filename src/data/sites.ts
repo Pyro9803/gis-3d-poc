@@ -1,9 +1,10 @@
 import type { Site } from '../types'
-import { BAC_NINH_ORIGIN } from './bacninh'
+import { BAC_NINH_BOUNDARY, BAC_NINH_ORIGIN } from './bacninh'
+import { HAI_PHONG, HAI_PHONG_ORIGIN } from './haiphong'
+import { HCM, HCM_ORIGIN } from './hcm'
 
-// Three factories across northern + southern Vietnam. Bắc Ninh is the detailed
-// demo site — its zones/assets/sensors live in bacninh.ts and drive status live.
-// Hải Phòng and HCM are overview-only with seeded status.
+// Three drill-down factories across Vietnam. Bắc Ninh is authored by hand in bacninh.ts;
+// Hải Phòng and HCM reuse that blueprint rearranged onto a grid (see factoryTemplate.ts).
 export const SITE_SEEDS: Omit<Site, 'sensorCount' | 'alertCount'>[] = [
   {
     id: 'bac-ninh',
@@ -12,27 +13,24 @@ export const SITE_SEEDS: Omit<Site, 'sensorCount' | 'alertCount'>[] = [
     lat: BAC_NINH_ORIGIN[1],
     detailed: true,
     status: 'normal',
+    boundary: BAC_NINH_BOUNDARY,
   },
   {
     id: 'hai-phong',
     name: 'Nhà máy Hải Phòng',
-    lng: 106.6881,
-    lat: 20.8449,
-    detailed: false,
+    lng: HAI_PHONG_ORIGIN[0],
+    lat: HAI_PHONG_ORIGIN[1],
+    detailed: true,
     status: 'warning',
+    boundary: HAI_PHONG.boundary,
   },
   {
     id: 'hcm',
     name: 'Nhà máy HCM',
-    lng: 106.6601,
-    lat: 10.7626,
-    detailed: false,
+    lng: HCM_ORIGIN[0],
+    lat: HCM_ORIGIN[1],
+    detailed: true,
     status: 'normal',
+    boundary: HCM.boundary,
   },
 ]
-
-// Overview-only sites report a static sensor/alert count for the network list.
-export const STATIC_SITE_META: Record<string, { sensorCount: number; alertCount: number }> = {
-  'hai-phong': { sensorCount: 14, alertCount: 1 },
-  hcm: { sensorCount: 11, alertCount: 0 },
-}

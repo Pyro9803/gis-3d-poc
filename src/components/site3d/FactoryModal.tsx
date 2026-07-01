@@ -9,7 +9,7 @@ import { sensorValueText } from '../panels/format'
 export function FactoryModal() {
   const show3D = useStore((s) => s.show3D)
   const close3D = useStore((s) => s.close3D)
-  const kpis = useStore((s) => s.kpis)
+  const site = useStore((s) => s.model.sites.find((x) => x.id === s.selectedSiteId))
   const asset = useStore(selectedAsset)
   const sensors = useStore((s) => s.model.sensors).filter((x) => x.assetId === asset?.id)
 
@@ -32,9 +32,9 @@ export function FactoryModal() {
             className="pointer-events-none absolute left-5 top-5"
           >
             <div className="material flex flex-col rounded-card px-4 py-2.5 shadow-card">
-              <h2 className="text-[20px] font-bold tracking-tight text-ink">Nhà máy Bắc Ninh</h2>
+              <h2 className="text-[20px] font-bold tracking-tight text-ink">{site?.name ?? 'Nhà máy'}</h2>
               <p className="text-[13px] text-ink-secondary">
-                Digital Twin 3D · {kpis.totalSensors} cảm biến · {kpis.warning + kpis.critical} cảnh báo
+                Digital Twin 3D · {site?.sensorCount ?? 0} cảm biến · {site?.alertCount ?? 0} cảnh báo
               </p>
             </div>
           </motion.div>

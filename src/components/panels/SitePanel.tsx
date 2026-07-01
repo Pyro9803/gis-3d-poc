@@ -4,26 +4,36 @@ import { statusColor } from '../../lib/status'
 import { StatusDot } from './parts'
 
 export function SitePanel() {
-  const kpis = useStore((s) => s.kpis)
-  const zones = useStore((s) => s.model.zones)
-  const alerts = useStore((s) => s.alerts)
+  const selectedSiteId = useStore((s) => s.selectedSiteId)
+  const site = useStore((s) => s.model.sites.find((x) => x.id === s.selectedSiteId))
+  const allZones = useStore((s) => s.model.zones)
+  const allSensors = useStore((s) => s.model.sensors)
+  const allAlerts = useStore((s) => s.alerts)
   const selectZone = useStore((s) => s.selectZone)
   const open3D = useStore((s) => s.open3D)
+
+  const zones = allZones.filter((z) => z.siteId === selectedSiteId)
+  const sensors = allSensors.filter((x) => x.siteId === selectedSiteId)
+  const zoneIds = new Set(zones.map((z) => z.id))
+  const alerts = allAlerts.filter((a) => zoneIds.has(a.zoneId))
+  const cnt = (st: string) => sensors.filter((x) => x.status === st).length
+  const online = sensors.filter((x) => x.status !== 'offline').length
+  const uptime = sensors.length ? Math.round((online / sensors.length) * 100) : 100
 
   return (
     <div className="flex flex-col gap-3">
       <div className="rounded-card border border-separator bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between">
-          <h2 className="text-[16px] font-semibold text-ink">Nhà máy Bắc Ninh</h2>
+          <h2 className="text-[16px] font-semibold text-ink">{site?.name ?? 'Nhà máy'}</h2>
           <button onClick={open3D} className="rounded-full bg-ink px-3 py-1.5 text-[12px] font-semibold text-white">
             Xem 3D
           </button>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <StatTile label="Cảm biến" value={String(kpis.totalSensors)} unit="" tone="#1c1c1e" />
-          <StatTile label="Hoạt động" value={`${kpis.uptime}`} unit="%" tone={statusColor.normal} />
-          <StatTile label="Cảnh báo" value={String(kpis.warning)} unit="" tone={statusColor.warning} />
-          <StatTile label="Nguy hiểm" value={String(kpis.critical)} unit="" tone={statusColor.critical} />
+          <StatTile label="Cảm biến" value={String(sensors.length)} unit="" tone="#1c1c1e" />
+          <StatTile label="Hoạt động" value={`${uptime}`} unit="%" tone={statusColor.normal} />
+          <StatTile label="Cảnh báo" value={String(cnt('warning'))} unit="" tone={statusColor.warning} />
+          <StatTile label="Nguy hiểm" value={String(cnt('critical'))} unit="" tone={statusColor.critical} />
         </div>
       </div>
 

@@ -34,6 +34,10 @@ successful vite build. For data-flow logic you can transpile the pure modules
 `tsc <files> --outDir /tmp/x --module esnext --moduleResolution bundler --skipLibCheck --ignoreConfig`,
 append `.js` to the emitted relative imports, and exercise `createModel/tickModel(model, tickCount)` in Node.
 
+For visual checks of the 3D twin, `node scripts/shot3d.cjs <out.png>` drives Chrome via
+`playwright-core` — it opens the app, enters Bắc Ninh, clicks **Xem 3D**, and screenshots.
+Note the hardcoded `URL`/port (`:5199`) and Chrome path — adjust to your running dev server.
+
 Gotchas:
 - Vite 8 uses the `rolldown` bundler; its win32 native binding can be missing (npm optional-deps bug → "Cannot find native binding"). Fix: `npm install @rolldown/binding-win32-x64-msvc@<version> --no-save` matching `node_modules/rolldown/package.json`. Durable fix: clean reinstall.
 - MapTiler SDK occasionally logs a non-fatal `migrateProjection` TypeError on map load — safe to ignore.
@@ -48,8 +52,12 @@ Gotchas:
 
 **Single Zustand store + one 1 Hz tick** (`src/store/useStore.ts`). `App.tsx` runs
 `setInterval(store.tick, 1000)` — the only clock. Map markers, zone choropleth, panels, and
-the 3D twin all render from this store. Backend-swap seam: replace the jitter in
-`tickModel()` with a real feed, then call `recomputeStatuses()`.
+the 3D twin all render from this store. Each `tick` recomputes `model`, `kpis`
+(`computeKpis`), and `alerts` (`deriveAlerts`) together — never derive these ad hoc in a
+component. Backend-swap seam: replace the jitter in `tickModel()` (which calls
+`recomputeStatuses()` internally) with a real feed. `tickets`/`setTicketStatus` (seeded from
+`services/operatorData.ts`) back a maintenance-ticket operator console — currently store-only
+scaffolding, not yet rendered.
 
 **Domain model is Site → Zone → Asset → Sensor** (`src/types/index.ts`). Sensors carry a
 `value`, `unit`, `threshold`, and a `baseline` (sim setpoint). `lib/thresholds.ts:evaluate()`
@@ -72,11 +80,20 @@ smoothly across its threshold and back (door sensors are forced Open mid-window)
 `SimulatorPanel` is a read-only live status (`currentFault(tickCount)`). The brief's three
 demos are encoded as faults in `FAULTS` (motor vibration, zone overheat, warehouse door).
 
-**Zone dashboard** (`panels/ZoneDashboard.tsx` via `ZonePanel`): clicking a zone shows a
-month/quarter analytics dashboard. Live `history` is only ~48 ticks, so month/quarter series
-are *deterministic synthetic aggregates* from `services/zoneAnalytics.ts` (seeded via
-`lib/seed.ts`, never `Math.random`) — KPI tiles, a trend `LineChart`, alerts-per-period bars,
-a status `Donut`, top-offender `RankBars`, and per-sensor `Sparkline` rows.
+**Two-dock panel layout** (both wired in `App.tsx`, plus `shell/KpiHeader` top strip and
+`shell/TopBar`). The **right dock** is `panels/DetailPanel` — a selection-driven switch
+(`OverviewPanel` in overview view; else `SensorPanel`/`AssetPanel`/`ZonePanel`/`SitePanel` by
+deepest current selection). The **left dock** is analytics, gated by `view`:
+`OverviewAnalyticsPanel` → `NetworkDashboard` (all-factories) in overview, and
+`ZoneAnalyticsPanel` → `ZoneDashboard` (selected zone) in site view.
+
+**Analytics dashboards are deterministic synthetic aggregates.** Live `history` is only ~48
+ticks, so month/quarter (`Granularity`) series come from seeded generators (`lib/seed.ts`,
+never `Math.random`): `services/zoneAnalytics.ts` for the zone dashboard and
+`services/networkAnalytics.ts` for the network dashboard. Both render the shared chart kit in
+`components/charts/` (`LineChart`, `Donut`, `RankBars`, `Sparkline`, `Gauge`, `HeatGrid`) plus
+`components/analytics/` tiles — current per-factory numbers stay live from the store, only the
+history is seeded.
 
 **Map updates imperatively, outside React** (`src/components/map/MapCanvas.tsx`). Mount the
 map once, then `useStore.subscribe(...)` callbacks diff state and repaint. `syncAll()` runs

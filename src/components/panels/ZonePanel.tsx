@@ -7,6 +7,7 @@ const KIND_LABEL = { production: 'Khu sản xuất', warehouse: 'Nhà kho', oper
 
 export function ZonePanel() {
   const zone = useStore(selectedZone)
+  const siteName = useStore((s) => s.model.sites.find((x) => x.id === s.selectedSiteId)?.name)
   const assets = useStore((s) => s.model.assets).filter((a) => a.zoneId === zone?.id)
   const allZoneSensors = useStore((s) => s.model.sensors).filter((x) => x.zoneId === zone?.id)
   const zoneSensors = allZoneSensors.filter((x) => x.assetId === null)
@@ -21,7 +22,7 @@ export function ZonePanel() {
   return (
     <div className="flex flex-col gap-3">
       <button onClick={() => back(null)} className="self-start text-[13px] font-medium text-sys-blue">
-        ‹ Nhà máy Bắc Ninh
+        ‹ {siteName ?? 'Nhà máy'}
       </button>
 
       <div className="rounded-card border border-separator bg-white p-4 shadow-sm">

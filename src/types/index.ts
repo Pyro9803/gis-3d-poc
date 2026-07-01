@@ -40,6 +40,7 @@ export interface Sensor {
   baseline: number // sim setpoint the live value mean-reverts toward (the fault engine ramps it)
   status: Status
   threshold: Threshold
+  siteId: string
   assetId: string | null // attached to an asset…
   zoneId: string // …and always belongs to a zone (directly or via its asset)
   history: number[] // recent numeric readings (empty for discrete)
@@ -59,6 +60,7 @@ export interface Asset {
   id: string
   name: string
   type: AssetType
+  siteId: string
   zoneId: string
   lng: number
   lat: number
@@ -72,6 +74,7 @@ export interface Zone {
   id: string
   name: string
   kind: ZoneKind
+  siteId: string
   color: string // base hex for legend
   polygon: [number, number][] // [lng, lat] ring, closed implicitly
   status: Status // derived from assets + zone-direct sensors
@@ -91,7 +94,7 @@ export interface Site {
   boundary?: [number, number][] // factory outline (detailed site only)
 }
 
-// The full live model for the detailed site.
+// The full live model across all detailed sites (flat arrays, filter by siteId).
 export interface FactoryModel {
   sites: Site[]
   zones: Zone[]

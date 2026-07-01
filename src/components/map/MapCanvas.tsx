@@ -138,7 +138,9 @@ export function MapCanvas() {
       const map = mapRef.current
       if (!readyRef.current || !map || state.view === prev.view) return
       if (state.view === 'site') {
-        map.flyTo({ ...SITE_CAMERA, duration: 1600, essential: true })
+        const site = state.model.sites.find((s) => s.id === state.selectedSiteId)
+        const center = site ? ([site.lng, site.lat] as [number, number]) : SITE_CAMERA.center
+        map.flyTo({ center, zoom: SITE_CAMERA.zoom, pitch: SITE_CAMERA.pitch, bearing: SITE_CAMERA.bearing, duration: 1600, essential: true })
       } else {
         const sites = state.model.sites
         map.fitBounds(boundsOf(sites.map((s) => [s.lng, s.lat])), {
@@ -218,19 +220,19 @@ function syncAll(map: MTMap, state: AppState, refs: MarkerRefs) {
     updateSitePin(entry.el, s, s.id === state.selectedSiteId)
   }
 
-  // Assets.
+  // Assets — only the drilled-in site's.
   for (const a of state.model.assets) {
     const entry = refs.assetMarkers.current[a.id]
     if (!entry) continue
-    show(entry.el, site && layers.assets)
+    show(entry.el, site && layers.assets && a.siteId === state.selectedSiteId)
     updateAssetPin(entry.el, a, a.id === state.selectedAssetId, layers.alerts)
   }
 
-  // Sensors.
+  // Sensors — only the drilled-in site's.
   for (const s of state.model.sensors) {
     const entry = refs.sensorMarkers.current[s.id]
     if (!entry) continue
-    show(entry.el, site && layers.sensors)
+    show(entry.el, site && layers.sensors && s.siteId === state.selectedSiteId)
     const owner = s.assetId ? state.model.assets.find((a) => a.id === s.assetId)?.name : undefined
     updateSensorPin(entry.el, s, s.id === state.selectedSensorId, layers.alerts, owner)
   }
@@ -273,18 +275,18 @@ function syncSensorLinks(map: MTMap, state: AppState) {
   map.setLayoutProperty(id, 'visibility', vis)
 }
 
+function boundaryFeature(ring: [number, number][]) {
+  return {
+    type: 'Feature' as const,
+    properties: {},
+    geometry: { type: 'Polygon' as const, coordinates: [[...ring, ring[0] ?? [0, 0]]] },
+  }
+}
+
 function addBoundary(map: MTMap) {
   if (map.getSource(BOUNDARY_SRC)) return
-  const bn = useStore.getState().model.sites.find((s) => s.detailed)
-  const ring = bn?.boundary ?? []
-  map.addSource(BOUNDARY_SRC, {
-    type: 'geojson',
-    data: {
-      type: 'Feature',
-      properties: {},
-      geometry: { type: 'Polygon', coordinates: [[...ring, ring[0] ?? [0, 0]]] },
-    },
-  })
+  const first = useStore.getState().model.sites.find((s) => s.boundary)
+  map.addSource(BOUNDARY_SRC, { type: 'geojson', data: boundaryFeature(first?.boundary ?? []) })
   map.addLayer({
     id: `${BOUNDARY_SRC}-line`,
     type: 'line',
@@ -294,9 +296,18 @@ function addBoundary(map: MTMap) {
   })
 }
 
+// The boundary source shows one factory at a time — swap its ring when the drilled-in
+// site changes (not every tick).
+let boundarySiteId: string | null = null
 function syncBoundary(map: MTMap, state: AppState) {
   const id = `${BOUNDARY_SRC}-line`
   if (!map.getLayer(id)) return
+  if (state.selectedSiteId !== boundarySiteId) {
+    boundarySiteId = state.selectedSiteId
+    const site = state.model.sites.find((s) => s.id === state.selectedSiteId)
+    const src = map.getSource(BOUNDARY_SRC) as { setData?: (d: unknown) => void } | undefined
+    src?.setData?.(boundaryFeature(site?.boundary ?? []))
+  }
   const vis = state.view === 'site' && state.layers.boundary ? 'visible' : 'none'
   map.setLayoutProperty(id, 'visibility', vis)
 }

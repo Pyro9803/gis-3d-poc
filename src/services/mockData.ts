@@ -3,8 +3,17 @@ import { evaluate } from '../lib/thresholds'
 import { rollup } from '../lib/status'
 import { mulberry32, hashSeed } from '../lib/seed'
 import { faultSchedule } from './faultEngine'
-import { ASSET_SEEDS, BAC_NINH_BOUNDARY, SENSOR_SEEDS, ZONE_SEEDS } from '../data/bacninh'
-import { SITE_SEEDS, STATIC_SITE_META } from '../data/sites'
+import { ASSET_SEEDS, SENSOR_SEEDS, ZONE_SEEDS } from '../data/bacninh'
+import { HAI_PHONG } from '../data/haiphong'
+import { HCM } from '../data/hcm'
+import { SITE_SEEDS } from '../data/sites'
+
+// All three factories' seeds, each tagged with its siteId. Bắc Ninh is hand-authored
+// (add its siteId here); Hải Phòng and HCM come pre-tagged from the builder.
+const BN = 'bac-ninh'
+const zoneSeeds = [...ZONE_SEEDS.map((z) => ({ ...z, siteId: BN })), ...HAI_PHONG.zones, ...HCM.zones]
+const assetSeeds = [...ASSET_SEEDS.map((a) => ({ ...a, siteId: BN })), ...HAI_PHONG.assets, ...HCM.assets]
+const sensorSeeds = [...SENSOR_SEEDS.map((s) => ({ ...s, siteId: BN })), ...HAI_PHONG.sensors, ...HCM.sensors]
 
 const rand = (a: number, b: number) => Math.random() * (b - a) + a
 const round = (n: number, d = 1) => {
@@ -39,7 +48,7 @@ function seededHistory(id: string, value: number): number[] {
 export function createModel(): FactoryModel {
   const now = NOW()
 
-  const sensors: Sensor[] = SENSOR_SEEDS.map((s) => {
+  const sensors: Sensor[] = sensorSeeds.map((s) => {
     const numeric = typeof s.value === 'number'
     return {
       id: s.id,
@@ -50,6 +59,7 @@ export function createModel(): FactoryModel {
       baseline: numeric ? (s.value as number) : 0,
       status: evaluate(s.value, s.threshold),
       threshold: s.threshold,
+      siteId: s.siteId,
       assetId: s.assetId,
       zoneId: s.zoneId,
       history: numeric ? seededHistory(s.id, s.value as number) : Array(24).fill(doorToNum(s.value)),
@@ -57,28 +67,24 @@ export function createModel(): FactoryModel {
     }
   })
 
-  const assets: Asset[] = ASSET_SEEDS.map((a) => {
+  const assets: Asset[] = assetSeeds.map((a) => {
     const sensorIds = sensors.filter((s) => s.assetId === a.id).map((s) => s.id)
     return { ...a, sensorIds, status: 'normal' }
   })
 
-  const zones: Zone[] = ZONE_SEEDS.map((z) => ({
+  const zones: Zone[] = zoneSeeds.map((z) => ({
     ...z,
     assetIds: assets.filter((a) => a.zoneId === z.id).map((a) => a.id),
     sensorIds: sensors.filter((s) => s.zoneId === z.id && s.assetId === null).map((s) => s.id),
     status: 'normal',
   }))
 
-  const sites: Site[] = SITE_SEEDS.map((s) =>
-    s.detailed
-      ? { ...s, boundary: BAC_NINH_BOUNDARY, sensorCount: sensors.length, alertCount: 0 }
-      : { ...s, ...STATIC_SITE_META[s.id] },
-  )
+  const sites: Site[] = SITE_SEEDS.map((s) => ({ ...s, sensorCount: 0, alertCount: 0 }))
 
   return recomputeStatuses({ sites, zones, assets, sensors })
 }
 
-// Re-derive asset → zone → site statuses (and detailed-site counts) from sensors.
+// Re-derive asset → zone → site statuses, and per-site sensor/alert counts, from sensors.
 export function recomputeStatuses(model: FactoryModel): FactoryModel {
   const byId = new Map(model.sensors.map((s) => [s.id, s]))
 
@@ -96,11 +102,22 @@ export function recomputeStatuses(model: FactoryModel): FactoryModel {
     return { ...z, status: rollup(children) }
   })
 
-  const detailedStatus = rollup(zones.map((z) => z.status))
-  const alertCount = model.sensors.filter((s) => s.status !== 'normal').length
-  const sites = model.sites.map((s) =>
-    s.detailed ? { ...s, status: detailedStatus, sensorCount: model.sensors.length, alertCount } : s,
-  )
+  const zoneStatusBySite = new Map<string, Status[]>()
+  for (const z of zones) {
+    const arr = zoneStatusBySite.get(z.siteId) ?? []
+    arr.push(z.status)
+    zoneStatusBySite.set(z.siteId, arr)
+  }
+
+  const sites = model.sites.map((s) => {
+    const siteSensors = model.sensors.filter((x) => x.siteId === s.id)
+    return {
+      ...s,
+      status: rollup(zoneStatusBySite.get(s.id) ?? []),
+      sensorCount: siteSensors.length,
+      alertCount: siteSensors.filter((x) => x.status !== 'normal').length,
+    }
+  })
 
   return { sites, zones, assets, sensors: model.sensors }
 }

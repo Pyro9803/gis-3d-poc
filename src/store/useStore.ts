@@ -76,7 +76,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   enterSite: (id) => {
     const site = get().model.sites.find((s) => s.id === id)
-    if (!site?.detailed) return // only Bắc Ninh drills down
+    if (!site?.detailed) return // only detailed sites drill down
     set({ view: 'site', selectedSiteId: id, selectedZoneId: null, selectedAssetId: null, selectedSensorId: null })
   },
   backToOverview: () =>

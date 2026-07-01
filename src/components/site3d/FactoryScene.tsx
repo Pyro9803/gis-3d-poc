@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef } from 'react'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Environment, OrbitControls } from '@react-three/drei'
 import { EffectComposer, N8AO, SMAA, Vignette, ToneMapping } from '@react-three/postprocessing'
@@ -12,17 +12,17 @@ import { Ground, GroundFallback } from './parts/Ground'
 import { Machine } from './parts/Machine'
 import { Building } from './parts/Building'
 
-// Project [lng,lat] to local scene XZ. 1 scene unit ≈ 10 m; north = -z.
-const CENTER = SITE_CAMERA.center
+// Project [lng,lat] to local scene XZ, centered on the active site. 1 unit ≈ 10 m; north = -z.
 const M_PER_DEG_LAT = 110574
-const M_PER_DEG_LNG = 111320 * Math.cos((CENTER[1] * Math.PI) / 180)
 const SCALE = 0.1
+type ToLocal = (p: [number, number]) => [number, number]
 
-function toLocal([lng, lat]: [number, number]): [number, number] {
-  return [(lng - CENTER[0]) * M_PER_DEG_LNG * SCALE, -(lat - CENTER[1]) * M_PER_DEG_LAT * SCALE]
+function makeToLocal(center: [number, number]): ToLocal {
+  const mPerDegLng = 111320 * Math.cos((center[1] * Math.PI) / 180)
+  return ([lng, lat]) => [(lng - center[0]) * mPerDegLng * SCALE, -(lat - center[1]) * M_PER_DEG_LAT * SCALE]
 }
 
-function zoneBox(zone: Zone) {
+function zoneBox(zone: Zone, toLocal: ToLocal) {
   const pts = zone.polygon.map(toLocal)
   const xs = pts.map((p) => p[0])
   const zs = pts.map((p) => p[1])
@@ -39,10 +39,21 @@ function zoneBox(zone: Zone) {
 }
 
 export function FactoryScene() {
-  const zones = useStore((s) => s.model.zones)
-  const assets = useStore((s) => s.model.assets)
+  const selectedSiteId = useStore((s) => s.selectedSiteId)
+  const sites = useStore((s) => s.model.sites)
+  const allZones = useStore((s) => s.model.zones)
+  const allAssets = useStore((s) => s.model.assets)
   const selectedAssetId = useStore((s) => s.selectedAssetId)
   const selectAsset = useStore((s) => s.selectAsset)
+
+  const center = useMemo<[number, number]>(() => {
+    const site = sites.find((s) => s.id === selectedSiteId)
+    return site ? [site.lng, site.lat] : SITE_CAMERA.center
+  }, [sites, selectedSiteId])
+  const [clng, clat] = center
+  const toLocal = useMemo(() => makeToLocal([clng, clat]), [clng, clat])
+  const zones = allZones.filter((z) => z.siteId === selectedSiteId)
+  const assets = allAssets.filter((a) => a.siteId === selectedSiteId)
 
   return (
     <Canvas
@@ -80,7 +91,7 @@ export function FactoryScene() {
 
       {/* Factory buildings, one per zone, with status-tinted trim */}
       {zones.map((z) => {
-        const b = zoneBox(z)
+        const b = zoneBox(z, toLocal)
         return <Building key={z.id} cx={b.cx} cz={b.cz} w={b.w} d={b.d} kind={z.kind} status={z.status} name={z.name} />
       })}
 
@@ -101,7 +112,7 @@ export function FactoryScene() {
       })}
 
       <OrbitControls enablePan minDistance={8} maxDistance={110} maxPolarAngle={Math.PI / 2.1} makeDefault />
-      <CameraRig />
+      <CameraRig clng={clng} clat={clat} />
 
       <EffectComposer enableNormalPass multisampling={0}>
         <N8AO aoRadius={1.4} intensity={1.0} distanceFalloff={1} quality="medium" />
@@ -115,7 +126,7 @@ export function FactoryScene() {
 
 // Frames the double-clicked zone (or the whole site if none) by easing the
 // camera + orbit target toward a computed vantage on mount / selection change.
-function CameraRig() {
+function CameraRig({ clng, clat }: { clng: number; clat: number }) {
   const selectedZoneId = useStore((s) => s.selectedZoneId)
   const camera = useThree((s) => s.camera)
   const controls = useThree((s) => s.controls) as
@@ -144,7 +155,7 @@ function CameraRig() {
   useEffect(() => {
     const zone = useStore.getState().model.zones.find((z) => z.id === selectedZoneId)
     if (zone) {
-      const b = zoneBox(zone)
+      const b = zoneBox(zone, makeToLocal([clng, clat]))
       const span = Math.max(b.w, b.d)
       const dist = Math.min(60, Math.max(16, span * 1.7))
       wantTarget.current.set(b.cx, 1.5, b.cz)
@@ -154,7 +165,7 @@ function CameraRig() {
       wantPos.current.set(34, 30, 42)
     }
     animating.current = true
-  }, [selectedZoneId])
+  }, [selectedZoneId, clng, clat])
 
   useFrame(() => {
     if (!animating.current || !controls) return
